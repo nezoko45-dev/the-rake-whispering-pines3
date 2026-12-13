@@ -20,7 +20,8 @@ scene.add(new THREE.HemisphereLight(0x9ab8a0,0x11170f,1.5));const moon=new THREE
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(260,260),new THREE.MeshStandardMaterial({color:0x18251a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 const grid=new THREE.GridHelper(260,52,0x304432,0x1c2c1e);grid.position.y=.025;scene.add(grid);
 let seed=1997;const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-for(let i=0;i<140;i++){const x=(rand()-.5)*230,z=(rand()-.5)*230;if(Math.hypot(x,z-15)<10)continue;const h=4+rand()*9;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.5,h*.22,6),new THREE.MeshStandardMaterial({color:0x30271b}));trunk.position.set(x,h*.11,z);trunk.castShadow=true;scene.add(trunk);for(let j=0;j<3;j++){const cone=new THREE.Mesh(new THREE.ConeGeometry(1.2+j*.45,h*.28,7),new THREE.MeshStandardMaterial({color:j===0?0x1a3320:0x102418,roughness:1}));cone.position.set(x,h*.26+j*h*.19,z);cone.castShadow=true;scene.add(cone)}}
+const rakeTreeObstacles=[];
+for(let i=0;i<140;i++){const x=(rand()-.5)*230,z=(rand()-.5)*230;if(Math.hypot(x,z-15)<10)continue;const h=4+rand()*9;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.5,h*.22,6),new THREE.MeshStandardMaterial({color:0x30271b}));trunk.position.set(x,h*.11,z);trunk.castShadow=true;scene.add(trunk);rakeTreeObstacles.push({x,z,radius:.55});for(let j=0;j<3;j++){const cone=new THREE.Mesh(new THREE.ConeGeometry(1.2+j*.45,h*.28,7),new THREE.MeshStandardMaterial({color:j===0?0x1a3320:0x102418,roughness:1}));cone.position.set(x,h*.26+j*h*.19,z);cone.castShadow=true;scene.add(cone)}}
 function makeRoot(color=0x9aa8a0){const root=new THREE.Group(),body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.9,4,8),new THREE.MeshStandardMaterial({color,roughness:.9}));body.position.y=1.1;body.castShadow=true;root.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.32,8,8),new THREE.MeshStandardMaterial({color:0x20251f}));head.position.y=1.95;root.add(head);return root}
 const player={id:'local',x:0,z:18,yaw:0,hp:100,root:makeRoot(0x9ab4c6),model:null,mixer:null,actions:{},active:null,charging:false,chargeTime:0,attackCooldown:0,ai:false};scene.add(player.root);
 const rake={id:'rake',x:0,z:-12,yaw:0,hp:1000,state:'stalking',root:makeRoot(0x17201a),model:null,mixer:null,actions:{},active:null,stunUntil:0,attackCooldown:0};rake.root.scale.setScalar(1.5);scene.add(rake.root);
@@ -47,7 +48,52 @@ async function loadBundledRake(){
 loadBundledRake();
 function distance(a,b){return Math.hypot(a.x-b.x,a.z-b.z)}
 function face(a,b){a.yaw=Math.atan2(b.x-a.x,b.z-a.z);a.root.rotation.y=a.yaw}
-function moveToward(a,b,speed,dt){const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||1;a.x+=dx/d*speed*dt;a.z+=dz/d*speed*dt;face(a,b)}
+function moveToward(a,b,speed,dt){
+ const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||1,targetYaw=Math.atan2(dx,dz);
+ if(a!==rake){a.x+=dx/d*speed*dt;a.z+=dz/d*speed*dt;face(a,b);return}
+ const heading=Number.isFinite(a.heading)?a.heading:targetYaw;
+ const camera=new THREE.PerspectiveCamera(70,1.5,.1,55);
+ camera.position.set(a.x,2.1,a.z);camera.rotation.set(-.08,heading+Math.PI,0,'YXZ');
+ camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+ const tanHalf=Math.tan(THREE.MathUtils.degToRad(camera.fov*.5)),projected=[];
+ for(const tree of rakeTreeObstacles){
+  const center=camera.worldToLocal(new THREE.Vector3(tree.x,1.2,tree.z)),depth=-center.z;
+  if(depth<=.1||depth>55)continue;
+  const sx=center.x/(depth*tanHalf*camera.aspect);
+  const edge=camera.worldToLocal(new THREE.Vector3(tree.x+tree.radius,1.2,tree.z));
+  const radius=Math.abs(edge.x/(depth*tanHalf*camera.aspect)-sx);
+  if(Math.abs(sx)<=1.2&&Math.abs(center.y/(depth*tanHalf))<=1.2)projected.push({x:sx,r:Math.max(.01,radius),depth,tree});
+ }
+ const arcCount=projected.length,arcDegrees=Math.min(60,arcCount*5),arcWidth=THREE.MathUtils.degToRad(arcDegrees);
+ const samples=arcCount?Math.ceil(arcDegrees/5)*2+1:1;
+ a.screenSteeringObstacleCount=arcCount;a.screenSteeringArcDegrees=arcDegrees;
+ const lookAhead=8;let best=null,bestScore=Infinity;
+ for(let i=0;i<samples;i++){
+  const t=samples===1?0:(i/(samples-1))*2-1,angle=t*arcWidth;
+  const yaw=targetYaw+angle,vx=Math.sin(yaw),vz=Math.cos(yaw);
+  const endX=a.x+vx*lookAhead,endZ=a.z+vz*lookAhead;
+  let blocked=false;
+  for(const tree of rakeTreeObstacles){
+   const along=Math.max(0,Math.min(lookAhead,(tree.x-a.x)*vx+(tree.z-a.z)*vz));
+   if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz*along))<tree.radius+.65){blocked=true;break}
+  }
+  if(blocked)continue;
+  const local=camera.worldToLocal(new THREE.Vector3(endX,1.2,endZ)),screenX=local.x/(-local.z*tanHalf*camera.aspect);
+  let obstacleCost=0,clearance=1;
+  for(const o of projected){
+   const edge=Math.max(0,Math.abs(screenX-o.x)-o.r);
+   clearance=Math.min(clearance,edge);
+   if(edge<.12)obstacleCost+=(.12-edge)/.12*(o.depth<8?2.5:1.2);
+  }
+  const score=Math.abs(angle)*2.4+obstacleCost-clearance*.04;
+  if(score<bestScore){bestScore=score;best={x:vx,z:vz}}
+ }
+ if(best){
+  const step=Math.min(speed*Math.max(0,dt),d);
+  a.x+=best.x*step;a.z+=best.z*step;face(a,{x:a.x+best.x,z:a.z+best.z});
+  a.screenSteeringStatus='ACTIVE';
+ }else a.screenSteeringStatus='BLOCKED';
+}
 function setAction(actor,name){const action=actor.actions[name];if(!action||actor.active===action)return;if(actor.active){actor.active.fadeOut(.12)}actor.active=action;action.reset().fadeIn(.12).play()}
 function autoName(names,kind){const rules={walk:/walk|run|move|locomot/i,attack:/attack|hit|slash|bite|strike/i,idle:/idle|stand|breath/i,stun:/stun|hitreact|parry|block|hurt/i};return names.find(n=>rules[kind].test(n))||names.find(n=>kind==='idle'?/rest/i.test(n):false)||''}
 function animateActor(a,state){if(a.mixer)a.mixer.update(0);let k=state==='attack'?'attack':state==='stunned'?'stun':state==='walk'?'walk':'idle';if(!a.actions[k])k=a.actions.idle?'idle':Object.keys(a.actions)[0];if(k)setAction(a,k)}
