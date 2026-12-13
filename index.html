@@ -97,12 +97,8 @@ function moveToward(a,b,s,dt){
  }
  let best=null,bestScore=Infinity;
  const lookAhead=8;
- const arcObstacleCount=projectedTrees.length;
- const arcDegrees=Math.min(60,arcObstacleCount*5),arcWidth=THREE.MathUtils.degToRad(arcDegrees);
- const arcSamples=arcObstacleCount?Math.ceil(arcDegrees/5)*2+1:1;
- rake.screenSteeringObstacleCount=arcObstacleCount;rake.screenSteeringArcDegrees=arcDegrees;
- for(let i=0;i<arcSamples;i++){
-  const angle=arcSamples===1?0:((i/(arcSamples-1))*2-1)*arcWidth;
+ for(let i=0;i<25;i++){
+  const angle=i===0?0:((i%2?1:-1)*Math.ceil(i/2)*Math.PI/12);
   const c=Math.cos(angle),sn=Math.sin(angle);
   const vx=desiredX*c-desiredZ*sn,vz=desiredX*sn+desiredZ*c;
   const endX=a.x+vx*lookAhead,endZ=a.z+vz*lookAhead;
