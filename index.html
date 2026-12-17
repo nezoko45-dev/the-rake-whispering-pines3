@@ -95,6 +95,33 @@ function moveToward(a,b,s,dt){
    projectedTrees.push({x:p.x,y:p.y,r:Math.max(.012,Math.abs(edge.x-p.x))});
   }
  }
+ let edgeTangent=null;
+ // Camera-selected tree-edge tracing; re-evaluate each frame so the Rake
+ // rounds the trunk and returns to direct pursuit as soon as its end is clear.
+ let blocker=null,blockerD=Infinity;
+ for(const tree of rakeTreeObstacles){
+  const along=(tree.x-a.x)*desiredX+(tree.z-a.z)*desiredZ;
+  if(along<=0)continue;
+  const nearX=a.x+desiredX*along,nearZ=a.z+desiredZ*along;
+  if(along<blockerD&&Math.hypot(tree.x-nearX,tree.z-nearZ)<tree.radius+.72){blocker=tree;blockerD=along}
+ }
+ if(blocker){
+  const projected=new THREE.Vector3(blocker.x,1.2,blocker.z).project(navCamera);
+  const side=projected.x>=0?-1:1,tx=-desiredZ*side,tz=desiredX*side;
+  const options=[[tx,tz],[-tx,-tz],[tx*.8+desiredX*.6,tz*.8+desiredZ*.6],[-tx*.8+desiredX*.6,-tz*.8+desiredZ*.6]];
+  let scoreBest=-Infinity;
+  for(const [x,z] of options){
+   const len=Math.hypot(x,z)||1,vx=x/len,vz=z/len,reach=1.5;
+   let clear=true;
+   for(const tree of rakeTreeObstacles){
+    const along=Math.max(0,Math.min(reach,(tree.x-a.x)*vx+(tree.z-a.z)*vz));
+    if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz*along))<tree.radius+.65){clear=false;break}
+   }
+   if(!clear)continue;
+   const score=vx*desiredX+vz*desiredZ;
+   if(score>scoreBest){scoreBest=score;edgeTangent={x:vx,z:vz}}
+  }
+ }
  let best=null,bestScore=Infinity;
  const lookAhead=8;
  for(let i=0;i<25;i++){
@@ -123,6 +150,7 @@ function moveToward(a,b,s,dt){
   const score=targetError+Math.max(0,.16-clearance)*8+Math.abs(angle)*.035;
   if(score<bestScore){bestScore=score;best={x:vx,z:vz}}
  }
+ if(edgeTangent)best=edgeTangent;
  if(best){
   const step=Math.min(s*dt,Math.hypot(dx,dz));
   a.x+=best.x*step;a.z+=best.z*step;faceToward(a,{x:a.x+best.x,z:a.z+best.z});
