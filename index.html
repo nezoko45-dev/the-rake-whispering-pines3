@@ -79,75 +79,46 @@ function faceToward(a,b){a.yaw=Math.atan2(b.x-a.x,b.z-a.z)}
 
 function rakeScreenFloorPosition(camera,sx,sy,floorY){const f=new THREE.Vector3(),r=new THREE.Vector3(),u=new THREE.Vector3();camera.getWorldDirection(f);r.setFromMatrixColumn(camera.matrixWorld,0);u.setFromMatrixColumn(camera.matrixWorld,1);const t=Math.tan(THREE.MathUtils.degToRad(camera.fov*.5)),d=f.addScaledVector(r,sx*t*camera.aspect).addScaledVector(u,sy*t).normalize();if(d.y>=-.001)return null;const n=(floorY-camera.position.y)/d.y;if(!Number.isFinite(n)||n<=0||n>60)return null;return camera.position.clone().addScaledVector(d,n)}
 function moveToward(a,b,s,dt){
- const dx=b.x-a.x,dz=b.z-a.z,dl=Math.hypot(dx,dz)||1;
- const desiredX=dx/dl,desiredZ=dz/dl;
- if(a!==rake){a.x+=desiredX*s*dt;a.z+=desiredZ*s*dt;faceToward(a,b);return}
- // Build a lightweight perspective camera at the Rake and score steering candidates
- // in its projected screen space. Tree trunks are also projected as screen obstacles.
- const eye=new THREE.Vector3(a.x,2.1,a.z);
- const viewTarget=new THREE.Vector3(b.x,0,b.z);
- const navCamera=new THREE.PerspectiveCamera(camera.fov,camera.aspect,.1,180);
- navCamera.position.copy(eye);navCamera.lookAt(viewTarget);navCamera.updateMatrixWorld(true);
- const targetScreen=viewTarget.clone().project(navCamera);
- const projectedTrees=[];
- for(const tree of rakeTreeObstacles){
-  const p=new THREE.Vector3(tree.x,1.2,tree.z).project(navCamera);
-  if(p.z>-1&&p.z<1&&Math.abs(p.x)<1.35&&Math.abs(p.y)<1.35){
-   const edge=new THREE.Vector3(tree.x+tree.radius,1.2,tree.z).project(navCamera);
-   projectedTrees.push({x:p.x,y:p.y,r:Math.max(.012,Math.abs(edge.x-p.x))});
-  }
- }
- let edgeTangent=null;
- // Camera-selected tree-edge tracing; re-evaluate each frame so the Rake
- // rounds the trunk and returns to direct pursuit as soon as its end is clear.
- let blocker=null,blockerD=Infinity;
- for(const tree of rakeTreeObstacles){
-  const along=(tree.x-a.x)*desiredX+(tree.z-a.z)*desiredZ;
-  if(along<=0)continue;
-  const nearX=a.x+desiredX*along,nearZ=a.z+desiredZ*along;
-  if(along<blockerD&&Math.hypot(tree.x-nearX,tree.z-nearZ)<tree.radius+.72){blocker=tree;blockerD=along}
- }
- if(blocker){
-  const projected=new THREE.Vector3(blocker.x,1.2,blocker.z).project(navCamera);
-  const side=projected.x>=0?-1:1,tx=-desiredZ*side,tz=desiredX*side;
-  const options=[[tx,tz],[-tx,-tz],[tx*.8+desiredX*.6,tz*.8+desiredZ*.6],[-tx*.8+desiredX*.6,-tz*.8+desiredZ*.6]];
-  let scoreBest=-Infinity;
-  for(const [x,z] of options){
-   const len=Math.hypot(x,z)||1,vx=x/len,vz=z/len,reach=1.5;
-   let clear=true;
-   for(const tree of rakeTreeObstacles){
-    const along=Math.max(0,Math.min(reach,(tree.x-a.x)*vx+(tree.z-a.z)*vz));
-    if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz*along))<tree.radius+.65){clear=false;break}
-   }
-   if(!clear)continue;
-   const score=vx*desiredX+vz*desiredZ;
-   if(score>scoreBest){scoreBest=score;edgeTangent={x:vx,z:vz}}
-  }
- }
+ const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
+ if(dist<.02)return;
+ const desiredX=dx/dist,desiredZ=dz/dist;
+ const navCamera=new THREE.PerspectiveCamera(76,1.5,.1,60);
+ navCamera.position.set(a.x,2.1,a.z);
+ navCamera.lookAt(b.x,0,b.z);
+ navCamera.updateProjectionMatrix();navCamera.updateMatrixWorld(true);
  let best=null,bestScore=-Infinity;
- // Downward camera floor scan: project screen columns onto the ground plane.
+ const requested=Math.min(2.2,Math.max(.8,dist)),radius=a===rake?.65:.55;
+ // Every candidate is a 2D screen position projected onto the floor.
+ // Only reachable floor positions that reduce target distance can be selected.
  for(let sy=-.98;sy<=.9801;sy+=.06){
   for(let sx=-.98;sx<=.9801;sx+=.06){
-  const ground=rakeScreenFloorPosition(navCamera,sx,sy,0);if(!ground)continue;
-  const gx=ground.x-a.x,gz=ground.z-a.z,len=Math.hypot(gx,gz);
-  if(len<.45)continue;
-  const vx=gx/len,vz=gz/len,requestedReach=Math.min(2.2,Math.max(.8,Math.hypot(dx,dz)));let reach=0;for(let d=.12;d<=requestedReach+.001;d+=.12){const step=Math.min(d,requestedReach);let cut=false;for(const tree of rakeTreeObstacles){const along=Math.max(0,Math.min(step,(tree.x-a.x)*vx+(tree.z-a.z)*vz));if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz)*along)<tree.radius+.65){cut=true;break}}if(cut)break;reach=step}if(reach<.3)continue;
-  const alignment=vx*desiredX+vz*desiredZ,screen=ground.clone().setY(.1).project(navCamera);
-  let clearance=1;
-  for(const tree of projectedTrees){const d=Math.hypot(screen.x-tree.x,screen.y-tree.y)-tree.r;clearance=Math.min(clearance,d)}
-  const score=alignment+Math.max(-.5,clearance)*.8-Math.abs(sx)*.015;
-  if(score>bestScore){bestScore=score;best={x:vx,z:vz}}
+   const ground=rakeScreenFloorPosition(navCamera,sx,sy,0);if(!ground)continue;
+   const gx=ground.x-a.x,gz=ground.z-a.z,len=Math.hypot(gx,gz);if(len<.25)continue;
+   const vx=gx/len,vz=gz/len;let reach=0;
+   for(let d=.12;d<=requested+.001;d+=.12){
+    const step=Math.min(d,requested);let clear=true;
+    for(const tree of rakeTreeObstacles){
+     const along=Math.max(0,Math.min(step,(tree.x-a.x)*vx+(tree.z-a.z)*vz));
+     if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz*along))<tree.radius+radius){clear=false;break}
+    }
+    if(!clear)break;reach=step;
+   }
+   if(reach<.3)continue;
+   const after=Math.hypot(b.x-(a.x+vx*reach),b.z-(a.z+vz*reach));
+   const progress=dist-after;if(progress<=.015)continue;
+   const score=progress*2.2+reach*.35-Math.abs(sx)*.003;
+   if(score>bestScore){bestScore=score;best={x:vx,z:vz,reach}}
   }
  }
- // Use the floor scan's open direction rather than a fixed wall-tangent waypoint.
- if(best){
-  const step=Math.min(s*dt,Math.hypot(dx,dz));
-  a.x+=best.x*step;a.z+=best.z*step;faceToward(a,{x:a.x+best.x,z:a.z+best.z});
-  a.screenSteeringStatus='ACTIVE';
- }else{
-  // No safe screen-space candidate this frame: hold position instead of pushing into a trunk.
-  a.screenSteeringStatus='BLOCKED';
+ if(!best){if(a===rake)a.screenSteeringStatus='BLOCKED';return}
+ const step=Math.min(s*dt,best.reach,dist),nx=a.x+best.x*step,nz=a.z+best.z*step;
+ // Final swept tree check before committing.
+ for(const tree of rakeTreeObstacles){
+  const along=Math.max(0,Math.min(step,(tree.x-a.x)*best.x+(tree.z-a.z)*best.z));
+  if(Math.hypot(tree.x-(a.x+best.x*along),tree.z-(a.z+best.z)*along)<tree.radius+radius){if(a===rake)a.screenSteeringStatus='BLOCKED';return}
  }
+ a.x=nx;a.z=nz;faceToward(a,{x:nx+best.x,z:nz+best.z});
+ if(a===rake)a.screenSteeringStatus='ACTIVE';
 }
 
 // ---------- Rake GLB + AnimationMixer ----------
