@@ -50,6 +50,10 @@ function addTree(x,z){const h=4+rand()*9;rakeTreeObstacles.push({x,z,radius:.9})
  for(let j=0;j<3;j++){const cone=new THREE.Mesh(new THREE.ConeGeometry(1.2+j*.45,h*.28,7),new THREE.MeshStandardMaterial({color:j===0?0x1a3320:0x102418,roughness:1}));
  cone.position.set(x,h*.26+j*h*.19,z);cone.castShadow=true;scene.add(cone)}}
 for(let i=0;i<120;i++){const x=(rand()-.5)*220,z=(rand()-.5)*220;if(Math.hypot(x,z-20)<12)continue;addTree(x,z)}
+ // Physical floor mask with circular cutouts around every tree trunk.
+ const rakeFloorShape=new THREE.Shape();rakeFloorShape.moveTo(-120,120);rakeFloorShape.lineTo(120,120);rakeFloorShape.lineTo(120,-120);rakeFloorShape.lineTo(-120,-120);rakeFloorShape.closePath();
+ for(const o of rakeTreeObstacles){const hole=new THREE.Path();hole.absarc(o.x,-o.z,o.radius+.42,0,Math.PI*2,true);rakeFloorShape.holes.push(hole)}
+ const rakeFloorMask=new THREE.Mesh(new THREE.ShapeGeometry(rakeFloorShape),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,visible:false}));rakeFloorMask.rotation.x=-Math.PI/2;rakeFloorMask.position.y=.012;rakeFloorMask.userData.navigationFloorMask=true;scene.add(rakeFloorMask);
 
 // ---------- actors ----------
 function makeHumanoid(color){const root=new THREE.Group();
@@ -77,7 +81,7 @@ function clamp(o){o.x=Math.max(-110,Math.min(110,o.x));o.z=Math.max(-110,Math.mi
 function hint(t){const el=document.getElementById('hint');el.textContent=t;clearTimeout(hint.t);hint.t=setTimeout(()=>el.textContent='',2400)}
 function faceToward(a,b){a.yaw=Math.atan2(b.x-a.x,b.z-a.z)}
 
-function rakeScreenFloorPosition(camera,sx,sy,floorY){const f=new THREE.Vector3(),r=new THREE.Vector3(),u=new THREE.Vector3();camera.getWorldDirection(f);r.setFromMatrixColumn(camera.matrixWorld,0);u.setFromMatrixColumn(camera.matrixWorld,1);const t=Math.tan(THREE.MathUtils.degToRad(camera.fov*.5)),d=f.addScaledVector(r,sx*t*camera.aspect).addScaledVector(u,sy*t).normalize();if(d.y>=-.001)return null;const n=(floorY-camera.position.y)/d.y;if(!Number.isFinite(n)||n<=0||n>60)return null;return camera.position.clone().addScaledVector(d,n)}
+const rakeFloorMaskRaycaster=new THREE.Raycaster();function rakeScreenFloorPosition(camera,sx,sy,floorY){rakeFloorMaskRaycaster.setFromCamera(new THREE.Vector2(sx,sy),camera);const hit=rakeFloorMaskRaycaster.intersectObject(rakeFloorMask,false)[0];return hit?hit.point.clone():null}
 function moveToward(a,b,s,dt){
  const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
  if(dist<.02)return;
