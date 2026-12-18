@@ -76,6 +76,8 @@ function dist(a,b){return Math.hypot(a.x-b.x,a.z-b.z)}
 function clamp(o){o.x=Math.max(-110,Math.min(110,o.x));o.z=Math.max(-110,Math.min(110,o.z))}
 function hint(t){const el=document.getElementById('hint');el.textContent=t;clearTimeout(hint.t);hint.t=setTimeout(()=>el.textContent='',2400)}
 function faceToward(a,b){a.yaw=Math.atan2(b.x-a.x,b.z-a.z)}
+
+function rakeScreenFloorPosition(camera,sx,sy,floorY){const f=new THREE.Vector3(),r=new THREE.Vector3(),u=new THREE.Vector3();camera.getWorldDirection(f);r.setFromMatrixColumn(camera.matrixWorld,0);u.setFromMatrixColumn(camera.matrixWorld,1);const t=Math.tan(THREE.MathUtils.degToRad(camera.fov*.5)),d=f.addScaledVector(r,sx*t*camera.aspect).addScaledVector(u,sy*t).normalize();if(d.y>=-.001)return null;const n=(floorY-camera.position.y)/d.y;if(!Number.isFinite(n)||n<=0||n>60)return null;return camera.position.clone().addScaledVector(d,n)}
 function moveToward(a,b,s,dt){
  const dx=b.x-a.x,dz=b.z-a.z,dl=Math.hypot(dx,dz)||1;
  const desiredX=dx/dl,desiredZ=dz/dl;
@@ -125,18 +127,10 @@ function moveToward(a,b,s,dt){
  let best=null,bestScore=-Infinity;
  // Downward camera floor scan: project screen columns onto the ground plane.
  for(let i=0;i<31;i++){
-  const sx=-.96+i*.064,far=new THREE.Vector3(sx,-.82,.5).unproject(navCamera),ray=far.sub(navCamera.position);
-  if(ray.y>=-.015)continue;
-  const t=(0-navCamera.position.y)/ray.y;if(!Number.isFinite(t)||t<1||t>34)continue;
-  const ground=navCamera.position.clone().addScaledVector(ray,t),gx=ground.x-a.x,gz=ground.z-a.z,len=Math.hypot(gx,gz);
+  const sx=-.96+i*.064,ground=rakeScreenFloorPosition(navCamera,sx,-.82,0);if(!ground)continue;
+  const gx=ground.x-a.x,gz=ground.z-a.z,len=Math.hypot(gx,gz);
   if(len<.45)continue;
-  const vx=gx/len,vz=gz/len,reach=Math.min(2.2,Math.max(.8,Math.hypot(dx,dz)));
-  let blocked=false;
-  for(const tree of rakeTreeObstacles){
-   const along=Math.max(0,Math.min(reach,(tree.x-a.x)*vx+(tree.z-a.z)*vz));
-   if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz*along))<tree.radius+.65){blocked=true;break}
-  }
-  if(blocked)continue;
+  const vx=gx/len,vz=gz/len,requestedReach=Math.min(2.2,Math.max(.8,Math.hypot(dx,dz)));let reach=0;for(let d=.12;d<=requestedReach+.001;d+=.12){const step=Math.min(d,requestedReach);let cut=false;for(const tree of rakeTreeObstacles){const along=Math.max(0,Math.min(step,(tree.x-a.x)*vx+(tree.z-a.z)*vz));if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz)*along)<tree.radius+.65){cut=true;break}}if(cut)break;reach=step}if(reach<.3)continue;
   const alignment=vx*desiredX+vz*desiredZ,screen=ground.clone().setY(.1).project(navCamera);
   let clearance=1;
   for(const tree of projectedTrees){const d=Math.hypot(screen.x-tree.x,screen.y-tree.y)-tree.r;clearance=Math.min(clearance,d)}
