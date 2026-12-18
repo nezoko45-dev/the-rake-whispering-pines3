@@ -81,7 +81,7 @@ function clamp(o){o.x=Math.max(-110,Math.min(110,o.x));o.z=Math.max(-110,Math.mi
 function hint(t){const el=document.getElementById('hint');el.textContent=t;clearTimeout(hint.t);hint.t=setTimeout(()=>el.textContent='',2400)}
 function faceToward(a,b){a.yaw=Math.atan2(b.x-a.x,b.z-a.z)}
 
-const rakeFloorMaskRaycaster=new THREE.Raycaster();function rakeScreenFloorPosition(camera,sx,sy,floorY){rakeFloorMaskRaycaster.setFromCamera(new THREE.Vector2(sx,sy),camera);const hit=rakeFloorMaskRaycaster.intersectObject(rakeFloorMask,false)[0];return hit?hit.point.clone():null}
+let rakeFloorMasksVisible=false;const rakeFloorMaskRaycaster=new THREE.Raycaster();function rakeScreenFloorPosition(camera,sx,sy,floorY){rakeFloorMaskRaycaster.setFromCamera(new THREE.Vector2(sx,sy),camera);const hit=rakeFloorMaskRaycaster.intersectObject(rakeFloorMask,false)[0];return hit?hit.point.clone():null}
 function moveToward(a,b,s,dt){
  const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
  if(dist<.02)return;
@@ -149,7 +149,7 @@ async function loadRakeModel(){const urls=['assets/rake/rake.glb','/assets/rake/
 loadRakeModel();
 
 // ---------- input ----------
-addEventListener('keydown',e=>{keys[e.code]=true});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyM'&&!e.repeat){rakeFloorMasksVisible=!rakeFloorMasksVisible;rakeFloorMask.visible=rakeFloorMasksVisible;console.log('Rake floor masks:',rakeFloorMasksVisible?'ON':'OFF')}});
 addEventListener('keyup',e=>{keys[e.code]=false});
 renderer.domElement.addEventListener('click',()=>{if(started&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock()});
 addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement)player.yaw-=e.movementX*.0022});
