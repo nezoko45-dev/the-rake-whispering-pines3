@@ -83,7 +83,7 @@ function moveToward(a,b,s,dt){
  // Build a lightweight perspective camera at the Rake and score steering candidates
  // in its projected screen space. Tree trunks are also projected as screen obstacles.
  const eye=new THREE.Vector3(a.x,2.1,a.z);
- const viewTarget=new THREE.Vector3(b.x,1.2,b.z);
+ const viewTarget=new THREE.Vector3(b.x,0,b.z);
  const navCamera=new THREE.PerspectiveCamera(camera.fov,camera.aspect,.1,180);
  navCamera.position.copy(eye);navCamera.lookAt(viewTarget);navCamera.updateMatrixWorld(true);
  const targetScreen=viewTarget.clone().project(navCamera);
@@ -122,33 +122,26 @@ function moveToward(a,b,s,dt){
    if(score>scoreBest){scoreBest=score;edgeTangent={x:vx,z:vz}}
   }
  }
- let best=null,bestScore=Infinity;
- const lookAhead=8;
- for(let i=0;i<25;i++){
-  const angle=i===0?0:((i%2?1:-1)*Math.ceil(i/2)*Math.PI/12);
-  const c=Math.cos(angle),sn=Math.sin(angle);
-  const vx=desiredX*c-desiredZ*sn,vz=desiredX*sn+desiredZ*c;
-  const endX=a.x+vx*lookAhead,endZ=a.z+vz*lookAhead;
-  // Reject candidates whose swept segment intersects a tree trunk.
+ let best=null,bestScore=-Infinity;
+ // Downward camera floor scan: project screen columns onto the ground plane.
+ for(let i=0;i<31;i++){
+  const sx=-.96+i*.064,far=new THREE.Vector3(sx,-.82,.5).unproject(navCamera),ray=far.sub(navCamera.position);
+  if(ray.y>=-.015)continue;
+  const t=(0-navCamera.position.y)/ray.y;if(!Number.isFinite(t)||t<1||t>34)continue;
+  const ground=navCamera.position.clone().addScaledVector(ray,t),gx=ground.x-a.x,gz=ground.z-a.z,len=Math.hypot(gx,gz);
+  if(len<.45)continue;
+  const vx=gx/len,vz=gz/len,reach=Math.min(2.2,Math.max(.8,Math.hypot(dx,dz)));
   let blocked=false;
   for(const tree of rakeTreeObstacles){
-   const sx=tree.x-a.x,sz=tree.z-a.z;
-   const t=Math.max(0,Math.min(1,(sx*vx+sz*vz)/lookAhead));
-   const nearX=a.x+vx*lookAhead*t,nearZ=a.z+vz*lookAhead*t;
-   if(Math.hypot(tree.x-nearX,tree.z-nearZ)<tree.radius+.65){blocked=true;break}
+   const along=Math.max(0,Math.min(reach,(tree.x-a.x)*vx+(tree.z-a.z)*vz));
+   if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz*along))<tree.radius+.65){blocked=true;break}
   }
   if(blocked)continue;
-  const screen=new THREE.Vector3(endX,1.2,endZ).project(navCamera);
-  if(screen.z<0||screen.z>1.2)continue;
+  const alignment=vx*desiredX+vz*desiredZ,screen=ground.clone().setY(.1).project(navCamera);
   let clearance=1;
-  for(const tree of projectedTrees){
-   const d=Math.hypot(screen.x-tree.x,screen.y-tree.y)-tree.r;
-   clearance=Math.min(clearance,d);
-  }
-  // Favor projected alignment with the target, while strongly avoiding projected trunks.
-  const targetError=Math.hypot(screen.x-targetScreen.x,screen.y-targetScreen.y);
-  const score=targetError+Math.max(0,.16-clearance)*8+Math.abs(angle)*.035;
-  if(score<bestScore){bestScore=score;best={x:vx,z:vz}}
+  for(const tree of projectedTrees){const d=Math.hypot(screen.x-tree.x,screen.y-tree.y)-tree.r;clearance=Math.min(clearance,d)}
+  const score=alignment+Math.max(-.5,clearance)*.8-Math.abs(sx)*.015;
+  if(score>bestScore){bestScore=score;best={x:vx,z:vz}}
  }
  if(edgeTangent)best=edgeTangent;
  if(best){
