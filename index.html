@@ -53,7 +53,7 @@ for(let i=0;i<120;i++){const x=(rand()-.5)*220,z=(rand()-.5)*220;if(Math.hypot(x
  // Physical floor mask with circular cutouts around every tree trunk.
  const rakeFloorShape=new THREE.Shape();rakeFloorShape.moveTo(-120,120);rakeFloorShape.lineTo(120,120);rakeFloorShape.lineTo(120,-120);rakeFloorShape.lineTo(-120,-120);rakeFloorShape.closePath();
  for(const o of rakeTreeObstacles){const hole=new THREE.Path();hole.absarc(o.x,-o.z,o.radius+.42,0,Math.PI*2,true);rakeFloorShape.holes.push(hole)}
- const rakeFloorMask=new THREE.Mesh(new THREE.ShapeGeometry(rakeFloorShape),new THREE.MeshBasicMaterial({color:0x55e6ff,side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false}));rakeFloorMask.rotation.x=-Math.PI/2;rakeFloorMask.position.y=.012;rakeFloorMask.userData.navigationFloorMask=true;userData.navigationOnly=true;userData.noCollision=true;userData.raycastOnly=true;frustumCulled=false;scene.add(rakeFloorMask);
+ const rakeFloorMask=new THREE.Mesh(new THREE.ShapeGeometry(rakeFloorShape),new THREE.MeshBasicMaterial({color:0x55e6ff,side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false}));rakeFloorMask.rotation.x=-Math.PI/2;rakeFloorMask.position.y=.012;rakeFloorMask.userData.navigationFloorMask=true;rakeFloorMask.userData.navigationOnly=true;rakeFloorMask.userData.noCollision=true;rakeFloorMask.userData.raycastOnly=true;rakeFloorMask.frustumCulled=false;scene.add(rakeFloorMask);
 
 // ---------- actors ----------
 function makeHumanoid(color){const root=new THREE.Group();
