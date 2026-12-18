@@ -126,8 +126,9 @@ function moveToward(a,b,s,dt){
  }
  let best=null,bestScore=-Infinity;
  // Downward camera floor scan: project screen columns onto the ground plane.
- for(let i=0;i<31;i++){
-  const sx=-.96+i*.064,ground=rakeScreenFloorPosition(navCamera,sx,-.82,0);if(!ground)continue;
+ for(let sy=-.98;sy<=.9801;sy+=.06){
+  for(let sx=-.98;sx<=.9801;sx+=.06){
+  const ground=rakeScreenFloorPosition(navCamera,sx,sy,0);if(!ground)continue;
   const gx=ground.x-a.x,gz=ground.z-a.z,len=Math.hypot(gx,gz);
   if(len<.45)continue;
   const vx=gx/len,vz=gz/len,requestedReach=Math.min(2.2,Math.max(.8,Math.hypot(dx,dz)));let reach=0;for(let d=.12;d<=requestedReach+.001;d+=.12){const step=Math.min(d,requestedReach);let cut=false;for(const tree of rakeTreeObstacles){const along=Math.max(0,Math.min(step,(tree.x-a.x)*vx+(tree.z-a.z)*vz));if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz)*along)<tree.radius+.65){cut=true;break}}if(cut)break;reach=step}if(reach<.3)continue;
@@ -136,6 +137,7 @@ function moveToward(a,b,s,dt){
   for(const tree of projectedTrees){const d=Math.hypot(screen.x-tree.x,screen.y-tree.y)-tree.r;clearance=Math.min(clearance,d)}
   const score=alignment+Math.max(-.5,clearance)*.8-Math.abs(sx)*.015;
   if(score>bestScore){bestScore=score;best={x:vx,z:vz}}
+  }
  }
  // Use the floor scan's open direction rather than a fixed wall-tangent waypoint.
  if(best){
