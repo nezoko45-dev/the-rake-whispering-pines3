@@ -143,7 +143,7 @@ function moveToward(a,b,s,dt){
   const score=alignment+Math.max(-.5,clearance)*.8-Math.abs(sx)*.015;
   if(score>bestScore){bestScore=score;best={x:vx,z:vz}}
  }
- if(edgeTangent)best=edgeTangent;
+ // Use the floor scan's open direction rather than a fixed wall-tangent waypoint.
  if(best){
   const step=Math.min(s*dt,Math.hypot(dx,dz));
   a.x+=best.x*step;a.z+=best.z*step;faceToward(a,{x:a.x+best.x,z:a.z+best.z});
