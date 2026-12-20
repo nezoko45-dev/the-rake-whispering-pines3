@@ -85,44 +85,31 @@ let rakeFloorMasksVisible=false;function rakeScreenFloorPosition(camera,sx,sy,fl
 function moveToward(a,b,s,dt){
  const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
  if(dist<.02)return;
- const desiredX=dx/dist,desiredZ=dz/dist;
- const navCamera=new THREE.PerspectiveCamera(76,1.5,.1,60);
- navCamera.position.set(a.x,2.1,a.z);
- navCamera.lookAt(b.x,0,b.z);
- navCamera.updateProjectionMatrix();navCamera.updateMatrixWorld(true);
- let best=null,bestScore=-Infinity;
- const requested=Math.min(2.2,Math.max(.8,dist)),radius=a===rake?.65:.55;
- // Every candidate is a 2D screen position projected onto the floor.
- // Only reachable floor positions that reduce target distance can be selected.
- for(let sy=-.98;sy<=.9801;sy+=.06){
-  for(let sx=-.98;sx<=.9801;sx+=.06){
-   const ground=rakeScreenFloorPosition(navCamera,sx,sy,0);if(!ground)continue;
-   const gx=ground.x-a.x,gz=ground.z-a.z,len=Math.hypot(gx,gz);if(len<.25)continue;
-   const vx=gx/len,vz=gz/len;let reach=0;
-   for(let d=.12;d<=requested+.001;d+=.12){
-    const step=Math.min(d,requested);let clear=true;
-    for(const tree of rakeTreeObstacles){
-     const along=Math.max(0,Math.min(step,(tree.x-a.x)*vx+(tree.z-a.z)*vz));
-     if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz*along))<tree.radius+radius){clear=false;break}
-    }
-    if(!clear)break;reach=step;
-   }
-   if(reach<.3)continue;
-   const after=Math.hypot(b.x-(a.x+vx*reach),b.z-(a.z+vz*reach));
-   const progress=dist-after;if(progress<=.015)continue;
-   const score=progress*2.2+reach*.35-Math.abs(sx)*.003;
-   if(score>bestScore){bestScore=score;best={x:vx,z:vz,reach}}
-  }
- }
- if(!best){if(a===rake)a.screenSteeringStatus='BLOCKED';return}
- const step=Math.min(s*dt,best.reach,dist),nx=a.x+best.x*step,nz=a.z+best.z*step;
- // Final swept tree check before committing.
+ const fx=dx/dist,fz=dz/dist,lx=-fz,lz=fx,radius=a===rake?.65:.55,near=[];
  for(const tree of rakeTreeObstacles){
-  const along=Math.max(0,Math.min(step,(tree.x-a.x)*best.x+(tree.z-a.z)*best.z));
-  if(Math.hypot(tree.x-(a.x+best.x*along),tree.z-(a.z+best.z)*along)<tree.radius+radius){if(a===rake)a.screenSteeringStatus='BLOCKED';return}
+  const ox=tree.x-a.x,oz=tree.z-a.z,forward=ox*fx+oz*fz,side=ox*lx+oz*lz;
+  const d=Math.max(0,Math.hypot(ox,oz)-tree.radius-radius);
+  if(forward>=-1&&d<9)near.push({tree,d,side});
  }
- a.x=nx;a.z=nz;faceToward(a,{x:nx+best.x,z:nz+best.z});
- if(a===rake)a.screenSteeringStatus='ACTIVE';
+ let left=null,right=null;
+ for(const q of near){if(q.side>0&&(!left||q.d<left.d))left=q;else if(q.side<0&&(!right||q.d<right.d))right=q}
+ let vx=fx,vz=fz,mode='MIDPOINT_CHASE';
+ if(left&&right){
+  const point=q=>{const ox=a.x-q.tree.x,oz=a.z-q.tree.z,n=Math.hypot(ox,oz)||1,clear=q.tree.radius+radius+.72;return {x:q.tree.x+ox/n*clear,z:q.tree.z+oz/n*clear}};
+  const p1=point(left),p2=point(right),offset=((p1.x+p2.x)*.5-a.x)*lx+((p1.z+p2.z)*.5-a.z)*lz,k=Math.max(-.88,Math.min(.88,offset*.85));
+  vx+=lx*k;vz+=lz*k;mode='MIDPOINT_CORRIDOR';
+ }else{
+  const q=left||right;
+  if(q&&q.d<6){const sign=left?-1:1,k=Math.pow(Math.max(0,1-q.d/6),2)*.95;vx+=lx*sign*k;vz+=lz*sign*k;mode='MIDPOINT_ONE_SIDE'}
+ }
+ const n=Math.hypot(vx,vz)||1;vx/=n;vz/=n;
+ const step=Math.min(s*dt,dist),nx=a.x+vx*step,nz=a.z+vz*step;
+ for(const tree of rakeTreeObstacles){
+  const along=Math.max(0,Math.min(step,(tree.x-a.x)*vx+(tree.z-a.z)*vz));
+  if(Math.hypot(tree.x-(a.x+vx*along),tree.z-(a.z+vz*along))<tree.radius+radius){if(a===rake)a.screenSteeringStatus='MIDPOINT_BLOCKED';return}
+ }
+ a.x=nx;a.z=nz;faceToward(a,{x:nx+vx,z:nz+vz});
+ if(a===rake)a.screenSteeringStatus=mode;
 }
 
 // ---------- Rake GLB + AnimationMixer ----------
