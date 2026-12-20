@@ -97,21 +97,9 @@ function createObjectRayGizmos(parent,maxRays=40){
 }
 const pinesObjectGizmos=createObjectRayGizmos(scene);
 const pinesObjectRaycaster=new THREE.Raycaster(),pinesObjectRayBox=new THREE.Box3(),pinesObjectRayNpc=new THREE.Vector3(),pinesObjectRayOrigin=new THREE.Vector3(),pinesObjectRayDir=new THREE.Vector3(),pinesObjectRaySum=new THREE.Vector3();
-function pinesObjectRaySteer(actor,target,range=14){
- const desired=new THREE.Vector3(target.x-actor.x,0,target.z-actor.z);if(desired.lengthSq()<1e-7)return desired;desired.normalize();pinesObjectRayNpc.set(actor.x,1.1,actor.z);
- const nearby=[];for(const mesh of rakeTreeMeshes){if(!mesh?.geometry||!mesh.visible)continue;mesh.updateWorldMatrix(true,false);const box=pinesObjectRayBox.setFromObject(mesh),center=box.getCenter(new THREE.Vector3()),d=center.distanceTo(pinesObjectRayNpc);if(d>.05&&d<range)nearby.push({mesh,d})}
- nearby.sort((a,b)=>a.d-b.d);pinesObjectRaySum.set(0,0,0);let clear=0;
- pinesObjectGizmos.begin();
- for(const item of nearby.slice(0,32)){const box=pinesObjectRayBox.setFromObject(item.mesh);box.clampPoint(pinesObjectRayNpc,pinesObjectRayOrigin);
-  if(pinesObjectRayOrigin.distanceToSquared(pinesObjectRayNpc)<.0004){const center=box.getCenter(new THREE.Vector3()),dir=pinesObjectRayNpc.clone().sub(center).normalize(),size=box.getSize(new THREE.Vector3());if(dir.lengthSq()<.5)continue;pinesObjectRayOrigin.copy(center).addScaledVector(dir,Math.max(size.x,size.y,size.z)*.5)}
-  pinesObjectRayDir.subVectors(pinesObjectRayNpc,pinesObjectRayOrigin);const d=pinesObjectRayDir.length();if(d<.08)continue;pinesObjectRayDir.multiplyScalar(1/d);
-  pinesObjectRaycaster.set(pinesObjectRayOrigin,pinesObjectRayDir);pinesObjectRaycaster.near=.015;pinesObjectRaycaster.far=d-.04;
-  const rayClear=!pinesObjectRaycaster.intersectObjects(nearby.map(v=>v.mesh),false).some(h=>h.object!==item.mesh);pinesObjectGizmos.add(pinesObjectRayOrigin,pinesObjectRayNpc,rayClear);if(!rayClear)continue;
-  pinesObjectRaySum.addScaledVector(pinesObjectRayDir,1/(1+item.d*.1));clear++;
- }
- pinesObjectGizmos.end();
- if(clear)desired.addScaledVector(pinesObjectRaySum.normalize(),.85).normalize();return desired;
-}
+function pinesPerlinHash(ix,iz,seed){let h=(Math.imul(ix,374761393)+Math.imul(iz,668265263)+Math.imul(seed|0,1442695041))|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;}
+function pinesPerlinNoise(x,z,seed){const ix=Math.floor(x),iz=Math.floor(z),fx=x-ix,fz=z-iz,fade=t=>t*t*t*(t*(t*6-15)+10),grad=(gx,gz,dx,dz)=>{const h=pinesPerlinHash(gx,gz,seed)*8|0,dirs=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]],v=dirs[h];return v[0]*dx+v[1]*dz},u=fade(fx),v=fade(fz),a=grad(ix,iz,fx,fz),b=grad(ix+1,iz,fx-1,fz),d=grad(ix,iz+1,fx,fz-1),e=grad(ix+1,iz+1,fx-1,fz-1),lerp=(a,b,t)=>a+(b-a)*t;return lerp(lerp(a,b,u),lerp(d,e,u),v)*1.65;}
+function pinesObjectRaySteer(actor,target,range=14){const dx=target.x-actor.x,dz=target.z-actor.z,dist=Math.hypot(dx,dz);if(dist<1e-7)return new THREE.Vector3();const fx=dx/dist,fz=dz/dist,look=Math.min(range,Math.max(3.2,dist)),time=(typeof elapsed==='number'?elapsed:0)*.035,seed=1997,angles=[0];for(let a=15;a<=165;a+=15)angles.push(a,-a);let nearest=Infinity;for(const o of rakeTreeObstacles)nearest=Math.min(nearest,Math.max(0,Math.hypot(o.x-actor.x,o.z-actor.z)-(o.radius||.9)));const weight=rakeTreeObstacles.length?THREE.MathUtils.clamp((6-nearest)/6,0,1)*.52:0;let best=null,bestScore=-Infinity;for(const degrees of angles){const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a),vx=fx*c-fz*s,vz=fx*s+fz*c,ex=actor.x+vx*look,ez=actor.z+vz*look,steps=Math.max(2,Math.ceil(look/.35));let clear=true;for(let i=1;i<=steps;i++){const t=i/steps,x=actor.x+(ex-actor.x)*t,z=actor.z+(ez-actor.z)*t;if(rakeTreeObstacles.some(o=>Math.hypot(x-o.x,z-o.z)<(o.radius||.9)+.6)){clear=false;break}}if(!clear)continue;const noise=pinesPerlinNoise(ex*.17+time,ez*.17-time,seed),alignment=vx*fx+vz*fz,score=alignment*2.2+noise*weight;if(score>bestScore){bestScore=score;best={x:vx,z:vz,noise,degrees}}}if(!best)return new THREE.Vector3();actor.rakeNoiseValue=best.noise;actor.rakeNoiseTurn=best.degrees;return new THREE.Vector3(best.x,0,best.z);}
 function moveToward(a,b,s,dt){
  const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
  if(dist<.02)return;
