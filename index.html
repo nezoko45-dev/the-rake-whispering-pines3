@@ -82,18 +82,34 @@ function hint(t){const el=document.getElementById('hint');el.textContent=t;clear
 function faceToward(a,b){a.yaw=Math.atan2(b.x-a.x,b.z-a.z)}
 
 let rakeFloorMasksVisible=false;function rakeScreenFloorPosition(camera,sx,sy,floorY){const near=new THREE.Vector3(sx,sy,-1).unproject(camera),far=new THREE.Vector3(sx,sy,1).unproject(camera),dir=far.sub(near);if(Math.abs(dir.y)<1e-7)return null;const t=(floorY-near.y)/dir.y;return t>=0?near.addScaledVector(dir,t):null}
+function createObjectRayGizmos(parent,maxRays=40){
+ const positions=new Float32Array(maxRays*6),colors=new Float32Array(maxRays*6),geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
+ geometry.setAttribute('color',new THREE.BufferAttribute(colors,3).setUsage(THREE.DynamicDrawUsage));
+ const material=new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.92,depthTest:true});
+ const lines=new THREE.LineSegments(geometry,material);lines.frustumCulled=false;lines.visible=false;parent.add(lines);
+ let count=0,enabled=false;
+ return {begin(){count=0},add(a,b,clear){if(count>=maxRays)return;const i=count++*6;
+  positions[i]=a.x;positions[i+1]=a.y;positions[i+2]=a.z;positions[i+3]=b.x;positions[i+4]=b.y;positions[i+5]=b.z;
+  const r=clear?.12:1,g=clear?1:.12,bv=clear?.22:.12;
+  colors[i]=r;colors[i+1]=g;colors[i+2]=bv;colors[i+3]=r;colors[i+4]=g;colors[i+5]=bv;
+ },end(){geometry.attributes.position.needsUpdate=true;geometry.attributes.color.needsUpdate=true;geometry.setDrawRange(0,count*2)},toggle(){enabled=!enabled;lines.visible=enabled;return enabled},setVisible(v){enabled=!!v;lines.visible=enabled}};
+}
+const pinesObjectGizmos=createObjectRayGizmos(scene);
 const pinesObjectRaycaster=new THREE.Raycaster(),pinesObjectRayBox=new THREE.Box3(),pinesObjectRayNpc=new THREE.Vector3(),pinesObjectRayOrigin=new THREE.Vector3(),pinesObjectRayDir=new THREE.Vector3(),pinesObjectRaySum=new THREE.Vector3();
 function pinesObjectRaySteer(actor,target,range=14){
  const desired=new THREE.Vector3(target.x-actor.x,0,target.z-actor.z);if(desired.lengthSq()<1e-7)return desired;desired.normalize();pinesObjectRayNpc.set(actor.x,1.1,actor.z);
  const nearby=[];for(const mesh of rakeTreeMeshes){if(!mesh?.geometry||!mesh.visible)continue;mesh.updateWorldMatrix(true,false);const box=pinesObjectRayBox.setFromObject(mesh),center=box.getCenter(new THREE.Vector3()),d=center.distanceTo(pinesObjectRayNpc);if(d>.05&&d<range)nearby.push({mesh,d})}
  nearby.sort((a,b)=>a.d-b.d);pinesObjectRaySum.set(0,0,0);let clear=0;
+ pinesObjectGizmos.begin();
  for(const item of nearby.slice(0,32)){const box=pinesObjectRayBox.setFromObject(item.mesh);box.clampPoint(pinesObjectRayNpc,pinesObjectRayOrigin);
   if(pinesObjectRayOrigin.distanceToSquared(pinesObjectRayNpc)<.0004){const center=box.getCenter(new THREE.Vector3()),dir=pinesObjectRayNpc.clone().sub(center).normalize(),size=box.getSize(new THREE.Vector3());if(dir.lengthSq()<.5)continue;pinesObjectRayOrigin.copy(center).addScaledVector(dir,Math.max(size.x,size.y,size.z)*.5)}
   pinesObjectRayDir.subVectors(pinesObjectRayNpc,pinesObjectRayOrigin);const d=pinesObjectRayDir.length();if(d<.08)continue;pinesObjectRayDir.multiplyScalar(1/d);
   pinesObjectRaycaster.set(pinesObjectRayOrigin,pinesObjectRayDir);pinesObjectRaycaster.near=.015;pinesObjectRaycaster.far=d-.04;
-  if(pinesObjectRaycaster.intersectObjects(nearby.map(v=>v.mesh),false).some(h=>h.object!==item.mesh))continue;
+  const rayClear=!pinesObjectRaycaster.intersectObjects(nearby.map(v=>v.mesh),false).some(h=>h.object!==item.mesh);pinesObjectGizmos.add(pinesObjectRayOrigin,pinesObjectRayNpc,rayClear);if(!rayClear)continue;
   pinesObjectRaySum.addScaledVector(pinesObjectRayDir,1/(1+item.d*.1));clear++;
  }
+ pinesObjectGizmos.end();
  if(clear)desired.addScaledVector(pinesObjectRaySum.normalize(),.85).normalize();return desired;
 }
 function moveToward(a,b,s,dt){
@@ -134,7 +150,7 @@ async function loadRakeModel(){const urls=['assets/rake/rake.glb','/assets/rake/
 loadRakeModel();
 
 // ---------- input ----------
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyM'&&!e.repeat){rakeFloorMasksVisible=!rakeFloorMasksVisible;rakeFloorMask.visible=true;rakeFloorMask.material.visible=true;rakeFloorMask.material.transparent=true;rakeFloorMask.material.opacity=rakeFloorMasksVisible?.32:0;rakeFloorMask.material.depthWrite=false;console.log('Rake floor masks:',rakeFloorMasksVisible?'ON':'OFF')}});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyG'&&!e.repeat)pinesObjectGizmos.toggle();if(e.code==='KeyM'&&!e.repeat){rakeFloorMasksVisible=!rakeFloorMasksVisible;rakeFloorMask.visible=true;rakeFloorMask.material.visible=true;rakeFloorMask.material.transparent=true;rakeFloorMask.material.opacity=rakeFloorMasksVisible?.32:0;rakeFloorMask.material.depthWrite=false;console.log('Rake floor masks:',rakeFloorMasksVisible?'ON':'OFF')}});
 addEventListener('keyup',e=>{keys[e.code]=false});
 renderer.domElement.addEventListener('click',()=>{if(started&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock()});
 addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement)player.yaw-=e.movementX*.0022});
