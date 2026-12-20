@@ -81,7 +81,7 @@ function clamp(o){o.x=Math.max(-110,Math.min(110,o.x));o.z=Math.max(-110,Math.mi
 function hint(t){const el=document.getElementById('hint');el.textContent=t;clearTimeout(hint.t);hint.t=setTimeout(()=>el.textContent='',2400)}
 function faceToward(a,b){a.yaw=Math.atan2(b.x-a.x,b.z-a.z)}
 
-let rakeFloorMasksVisible=false;const rakeFloorMaskRaycaster=new THREE.Raycaster();function rakeScreenFloorPosition(camera,sx,sy,floorY){rakeFloorMaskRaycaster.setFromCamera(new THREE.Vector2(sx,sy),camera);const hit=rakeFloorMaskRaycaster.intersectObject(rakeFloorMask,false)[0];return hit?hit.point.clone():null}
+let rakeFloorMasksVisible=false;function rakeScreenFloorPosition(camera,sx,sy,floorY){const near=new THREE.Vector3(sx,sy,-1).unproject(camera),far=new THREE.Vector3(sx,sy,1).unproject(camera),dir=far.sub(near);if(Math.abs(dir.y)<1e-7)return null;const t=(floorY-near.y)/dir.y;return t>=0?near.addScaledVector(dir,t):null}
 function moveToward(a,b,s,dt){
  const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
  if(dist<.02)return;
