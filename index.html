@@ -122,7 +122,7 @@ function opticalFlowDesiredYaw(actor,target,dt){
 function moveToward(a,b,s,dt){
  const dx=b.x-a.x,dz=b.z-a.z,dist=Math.hypot(dx,dz);
  if(dist<.02)return;
- const radius=a===rake?.65:.55,guided=pinesObjectRaySteer(a,b);let chosen=guided,mode='OBJECT_TO_NPC_CLEAR_RAYS';const flowYaw=opticalFlowDesiredYaw(a.root,b,dt);if(Number.isFinite(flowYaw)){const fx=Math.sin(flowYaw),fz=Math.cos(flowYaw),look=Math.min(4,dist);let clearFlow=true;for(const tree of rakeTreeObstacles){const along=Math.max(0,Math.min(look,(tree.x-a.x)*fx+(tree.z-a.z)*fz));if(Math.hypot(tree.x-(a.x+fx*along),tree.z-(a.z+fz*along))<tree.radius+radius){clearFlow=false;break}}if(clearFlow){chosen.set(fx,0,fz);mode='OPTICAL_FLOW_STEERING'}}let vx=chosen.x,vz=chosen.z,
+ const radius=a===rake?.65:.55,guided=pinesObjectRaySteer(a,b);let chosen=guided,mode='OBJECT_TO_NPC_CLEAR_RAYS';const flowYaw=opticalFlowDesiredYaw(a.root,b,dt);if(Number.isFinite(flowYaw)){const fx=Math.sin(flowYaw),fz=Math.cos(flowYaw),look=Math.min(4,dist);let clearFlow=true;for(const tree of rakeTreeObstacles){const along=Math.max(0,Math.min(look,(tree.x-a.x)*fx+(tree.z-a.z)*fz));if(Math.hypot(tree.x-(a.x+fx*along),tree.z-(a.z+fz*along))<tree.radius+radius){clearFlow=false;break}}if(clearFlow){chosen.set(fx,0,fz);mode='OPTICAL_FLOW_STEERING'}}let vx=chosen.x,vz=chosen.z;
  const n=Math.hypot(vx,vz)||1;vx/=n;vz/=n;
  const step=Math.min(s*dt,dist),nx=a.x+vx*step,nz=a.z+vz*step;
  for(const tree of rakeTreeObstacles){
